@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eagle Smile Champion</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+    .card { background: white; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); padding: 25px; width: 100%; max-width: 500px; text-align: center; border-top: 8px solid #f1c40f; margin-bottom: 20px;}
+    #video-container { width: 320px; height: 240px; margin: 15px auto; border-radius: 10px; overflow: hidden; background: #000; border: 3px solid #3498db; position: relative; display: none; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .score-display { font-size: 80px; font-weight: 900; color: #f39c12; margin: 10px 0; font-variant-numeric: tabular-nums; }
+    .score-high { color: #27ae60; text-shadow: 0 0 15px rgba(39, 174, 96, 0.4); }
+    .avatar-rank { width: 60px; height: 60px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 3px 6px rgba(0,0,0,0.1); object-fit: cover; }
+    .stats-bar { display: flex; justify-content: space-around; background: #2c3e50; color: white; padding: 15px; border-radius: 10px; margin: 15px 0; width: 100%; }
+    button { padding: 12px 25px; font-weight: bold; border-radius: 8px; border: none; cursor: pointer; background: #3498db; color: white; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; border-radius: 10px; overflow: hidden; }
+    td, th { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Eagle Smile Champion</h2>
+  <div id="status">Ready to load AI</div>
+  <button id="start-btn" onclick="init()">Start Camera</button>
+  
+  <div id="video-container"><video id="webcam" autoplay muted playsinline></video></div>
+  <div class="score-display" id="live-score">0.00</div>
+  <button id="lock-btn" style="display:none; background:#e74c3c" onclick="lock()">LOCK SCORE</button>
+
+  <div id="form" style="display:none; margin-top:15px">
+    <input type="text" id="nick" placeholder="Your Name" style="padding:10px; border-radius:5px; border:1px solid #ccc">
+    <button id="submit-btn" onclick="submit()">SUBMIT</button>
+  </div>
+</div>
+
+<div class="card" style="max-width: 600px;">
+  <div class="stats-bar">
+    <div>Students Avg: <span id="s-avg">0.00</span></div>
+    <div>Staff Avg: <span id="st-avg">0.00</span></div>
+  </div>
+  <table>
+    <thead><tr><th>Rank</th><th>Photo</th><th>Name</th><th>Score</th></tr></thead>
+    <tbody id="board"></tbody>
+  </table>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<script>
+  // --- PASTE YOUR NEW GOOGLE WEB APP URL HERE ---
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwqmhVfzF4TkWE1sNgthaZfZOUxna7HMhBd_5meV3sh2aaWFVYu0Ita2qXQFZdyL4ogyQ/exec";
+
+  let video = document.getElementById('webcam'), score = 0, locked = false, imgData = "", box = null;
+
+  // Load Leaderboard on Page Load
+  window.onload = () => {
+    fetch(SCRIPT_URL).then(res => res.json()).then(data => updateUI(data));
+  };
+
+  async function init() {
+    document.getElementById('status').innerText = "Loading AI Models...";
+    const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+    
+    try {
+        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+        await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL);
+        
+        let stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        document.getElementById('video-container').style.display = 'block';
+        document.getElementById('lock-btn').style.display = 'inline-block';
+        document.getElementById('start-btn').style.display = 'none';
+        document.getElementById('status').innerText = "AI Online";
+        detect();
+    } catch (err) {
+        document.getElementById('status').innerText = "Error: " + err.message;
+    }
+  }
+
+  function detect() {
+    setInterval(async () => {
+      if (locked || video.readyState !== 4) return;
+      const d = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions()).withFaceExpressions();
+      if (d) {
+        box = d.detection.box;
+        let raw = (Math.pow(d.expressions.happy, 2) * 100) - (d.expressions.neutral * 20);
+        score = Math.max(0, Math.min(100, raw)).toFixed(2);
+        
+        let el = document.getElementById('live-score');
+        el.innerText = score;
+        score > 80 ? el.classList.add('score-high') : el.classList.remove('score-high');
+      }
+    }, 200);
+  }
+
+  function lock() {
+    locked = true; video.pause();
+    if (score > 85) confetti();
+    
+    let canvas = document.createElement('canvas');
+    canvas.width = 150; canvas.height = 150;
+    let ctx = canvas.getContext('2d');
+    ctx.translate(150, 0); ctx.scale(-1, 1);
+    
+    if (box) {
+      ctx.drawImage(video, box.x-20, box.y-20, box.width+40, box.height+40, 0,0,150,150);
+    } else {
+      ctx.drawImage(video, 0,0,150,150);
+    }
+    
+    imgData = canvas.toDataURL('image/jpeg', 0.8);
+    document.getElementById('lock-btn').style.display = 'none';
+    document.getElementById('form').style.display = 'block';
+  }
+
+  async function submit() {
+    let name = document.getElementById('nick').value;
+    let btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    btn.innerText = "Saving...";
+
+    const payload = {
+      name: name,
+      score: score,
+      role: "Student", // You can add a selector for this if needed
+      imageBase64: imgData
+    };
+
+    try {
+        // Send to Google Sheets via POST
+        await fetch(SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors', // Crucial for GAS
+            body: JSON.stringify(payload)
+        });
+
+        // Since no-cors can't read response, we wait 2 seconds then refresh the board
+        btn.innerText = "Done!";
+        setTimeout(() => {
+            location.reload(); // Simplest way to refresh the leaderboard
+        }, 1500);
+
+    } catch (err) {
+        alert("Submission error: " + err.message);
+        btn.disabled = false;
+    }
+  }
+
+  function updateUI(res) {
+    document.getElementById('s-avg').innerText = res.stats.Student;
+    document.getElementById('st-avg').innerText = res.stats.Staff;
+    document.getElementById('board').innerHTML = res.top10.map((e, i) => `
+      <tr>
+        <td>${i+1}</td>
+        <td><img src="${e.image}" class="avatar-rank"></td>
+        <td>${e.name}</td>
+        <td><b>${e.score}</b></td>
+      </tr>`).join('');
+  }
+</script>
+</body>
+</html>
